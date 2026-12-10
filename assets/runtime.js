@@ -29,6 +29,17 @@
         return parts.length ? 'body > ' + parts.join(' > ') : 'body';
     }
 
+    // Assinatura do elemento original (igual a preview.js): tag + texto.
+    function sig(el) {
+        var str = el.tagName + '|' + (el.textContent || '').replace(/\s+/g, ' ').trim();
+        var x = 0x811c9dc5;
+        for (var i = 0; i < str.length; i++) {
+            x ^= str.charCodeAt(i);
+            x = Math.imul(x, 0x01000193) >>> 0;
+        }
+        return x.toString(36);
+    }
+
     // Seletor atual de cada edição depois de aplicada (null se não encontrou o elemento).
     var applied = [];
 
@@ -39,7 +50,8 @@
         } catch (e) {
             el = null;
         }
-        if (!el || !el.parentNode) {
+        // Edições de modelo só onde o elemento é igual ao original deste tipo de página.
+        if (!el || !el.parentNode || (edit.h && sig(el) !== edit.h)) {
             applied.push(null);
             return;
         }

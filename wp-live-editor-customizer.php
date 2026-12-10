@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Live Editor no Personalizar
  * Description:       Transforma o Personalizar clássico num editor visual: selecione elementos na pré-visualização e edite-os num painel de propriedades à direita. As alterações ficam em rascunho até Publicar.
- * Version:           0.5.0
+ * Version:           0.6.0
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            Divulgue Web
@@ -14,7 +14,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('WNVC_VERSION', '0.5.0');
+define('WNVC_VERSION', '0.6.0');
 define('WNVC_URL', plugin_dir_url(__FILE__));
 define('WNVC_DIR', plugin_dir_path(__FILE__));
 
@@ -205,7 +205,10 @@ final class WNVC_Plugin {
             return [];
         }
 
-        $path  = isset($value['path']) && is_string($value['path']) ? self::normalize_path($value['path']) : '';
+        $raw   = isset($value['path']) && is_string($value['path']) ? $value['path'] : '';
+        // Edições de modelo: valem em todos os singles de um tipo (ex.: @single:product).
+        $tpl   = (bool) preg_match('/^@single:[a-z0-9_-]{1,20}$/', $raw);
+        $path  = $tpl ? $raw : ($raw !== '' ? self::normalize_path($raw) : '');
         $edits = isset($value['edits']) && is_array($value['edits']) ? $value['edits'] : [];
         if ($path === '' || strlen($path) > 500) {
             return [];
@@ -224,7 +227,14 @@ final class WNVC_Plugin {
             if ($html === '' || strlen($html) > self::MAX_HTML) {
                 continue;
             }
-            $clean[] = ['s' => $s, 'html' => self::sanitize_html($html)];
+            $item = ['s' => $s, 'html' => self::sanitize_html($html)];
+            // Assinatura do elemento original: no modelo, só se aplica onde o elemento é igual.
+            if (isset($edit['h']) && is_string($edit['h']) && preg_match('/^[a-z0-9]{1,13}$/', $edit['h'])) {
+                $item['h'] = $edit['h'];
+            } elseif ($tpl) {
+                continue;
+            }
+            $clean[] = $item;
         }
 
         return ['path' => $path, 'edits' => $clean];
@@ -251,18 +261,34 @@ final class WNVC_Plugin {
         return self::normalize_path(is_string($path) ? $path : '/');
     }
 
-    private static function edits_for_path(string $path): array {
-        // Na pré-visualização, get_option devolve já os valores do rascunho.
-        $all = get_option(self::OPTION, []);
-        if (!is_array($all)) {
-            return [];
+    /** Tipo do single atual (ex.: 'product'), ou '' fora de um single. */
+    public static function single_type(): string {
+        if (!is_singular() || is_front_page()) {
+            return '';
         }
+        $type = (string) get_post_type();
+        return preg_match('/^[a-z0-9_-]{1,20}$/', $type) ? $type : '';
+    }
+
+    private static function entry_edits(array $all, string $path): array {
         foreach ($all as $entry) {
             if (is_array($entry) && isset($entry['path']) && $entry['path'] === $path && !empty($entry['edits'])) {
                 return array_values($entry['edits']);
             }
         }
         return [];
+    }
+
+    /** Edições desta página: primeiro as do modelo do tipo (se for um single), depois as da página. */
+    private static function edits_for_path(string $path): array {
+        // Na pré-visualização, get_option devolve já os valores do rascunho.
+        $all = get_option(self::OPTION, []);
+        if (!is_array($all)) {
+            return [];
+        }
+        $type = self::single_type();
+        $tpl  = $type !== '' ? self::entry_edits($all, '@single:' . $type) : [];
+        return array_merge($tpl, self::entry_edits($all, $path));
     }
 
     public static function enqueue_runtime(): void {
@@ -295,6 +321,7 @@ final class WNVC_Plugin {
             'cssSetting' => 'custom_css[' . get_stylesheet() . ']',
             'ajaxUrl'    => admin_url('admin-ajax.php'),
             'nonce'      => wp_create_nonce('wnvc'),
+            'canTemplate' => current_user_can('edit_others_posts'),
         ]);
     }
 
@@ -306,6 +333,13 @@ final class WNVC_Plugin {
         add_action('wp_enqueue_scripts', static function (): void {
             wp_enqueue_style('wnvc-preview', self::asset_url('preview.css'), [], self::ver('preview.css'));
             wp_enqueue_script('wnvc-preview', self::asset_url('preview.js'), ['customize-preview'], self::ver('preview.js'), true);
+            $type = self::single_type();
+            $obj  = $type ? get_post_type_object($type) : null;
+            wp_add_inline_script('wnvc-preview', 'window.WNVC_CTX=' . wp_json_encode([
+                'single' => $type ?: null,
+                'label'  => $obj ? (string) $obj->labels->singular_name : '',
+                'title'  => $type ? wp_strip_all_tags((string) get_the_title(get_queried_object_id())) : '',
+            ]) . ';', 'before');
         });
     }
 }

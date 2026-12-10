@@ -285,6 +285,30 @@
         });
     }
 
+    /** Assinatura do elemento (igual a runtime.js): tag + texto. */
+    function sig(el) {
+        var str = el.tagName + '|' + (el.textContent || '').replace(/\s+/g, ' ').trim();
+        var x = 0x811c9dc5;
+        for (var i = 0; i < str.length; i++) {
+            x ^= str.charCodeAt(i);
+            x = Math.imul(x, 0x01000193) >>> 0;
+        }
+        return x.toString(36);
+    }
+
+    /** O bloco mostra dados próprios deste post (título ou imagem destacada)? */
+    function hasPostField(el) {
+        var ctx = window.WNVC_CTX || {};
+        if (!ctx.single) {
+            return false;
+        }
+        if (el.matches('.wp-post-image') || el.querySelector('.wp-post-image')) {
+            return true;
+        }
+        var title = (ctx.title || '').replace(/\s+/g, ' ').trim();
+        return title.length > 2 && (el.textContent || '').replace(/\s+/g, ' ').indexOf(title) !== -1;
+    }
+
     function select(el) {
         state.selected = el;
         sync();
@@ -295,7 +319,9 @@
             crumb: crumb(el),
             computed: computed(el),
             backgrounds: backgrounds(el),
-            post: postRef(el)
+            post: postRef(el),
+            sig: sig(el),
+            postField: hasPostField(el)
         } : null);
     }
 
@@ -391,7 +417,9 @@
         }
         return {
             path: path,
-            applied: Array.isArray(window.WNVC_APPLIED) ? window.WNVC_APPLIED : []
+            applied: Array.isArray(window.WNVC_APPLIED) ? window.WNVC_APPLIED : [],
+            single: window.WNVC_CTX && window.WNVC_CTX.single ? window.WNVC_CTX.single : null,
+            label: window.WNVC_CTX ? window.WNVC_CTX.label : ''
         };
     }
 

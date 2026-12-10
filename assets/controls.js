@@ -21,6 +21,7 @@
 
     var state = {
         on: false,
+        scope: 'page',    // âmbito das novas edições: 'page' ou 'type' (todos os singles)
         sel: null,        // { selector, tag, html, crumb }
         draft: '',        // HTML atual do elemento selecionado (com alterações)
         path: '',         // caminho da página na pré-visualização
@@ -242,6 +243,9 @@
             return;
         }
 
+        if (state.tab !== 'style') {
+            renderScope();
+        }
         if (state.tab === 'html') {
             renderHtml();
         } else if (state.tab === 'style') {
@@ -1137,7 +1141,8 @@
         }
         var edit = currentEdit();
         if (!edit) {
-            edit = { s: state.sel.selector, cur: state.sel.selector, html: html };
+            var tpl = state.scope === 'type' && canTemplate();
+            edit = { s: state.sel.selector, cur: state.sel.selector, html: html, tpl: tpl, h: state.sel.sig };
             state.edits.push(edit);
         }
         edit.html = html;
@@ -1171,8 +1176,8 @@
         return found || fnv(path);
     }
 
-    function setting() {
-        var id = 'wnvc_edits[' + state.key + ']';
+    function setting(key) {
+        var id = 'wnvc_edits[' + (key || state.key) + ']';
         if (!api.has(id)) {
             api.create(id, id, {}, { transport: 'postMessage', previewer: api.previewer });
         }
@@ -1186,10 +1191,60 @@
         }
         setting().set({
             path: state.path,
-            edits: state.edits.map(function (e) {
+            edits: state.edits.filter(function (e) {
+                return !e.tpl;
+            }).map(function (e) {
                 return { s: e.s, html: e.html };
             })
         });
+        if (state.tplKey) {
+            setting(state.tplKey).set({
+                path: '@single:' + state.single,
+                edits: state.edits.filter(function (e) {
+                    return e.tpl;
+                }).map(function (e) {
+                    return { s: e.s, html: e.html, h: e.h };
+                })
+            });
+        }
+    }
+
+    /* ── Âmbito: só esta página ou todos os singles do tipo ─────────── */
+
+    function canTemplate() {
+        return !!(state.single && CFG.canTemplate && state.sel && !state.sel.postField);
+    }
+
+    function renderScope() {
+        if (!state.single || !CFG.canTemplate) {
+            return;
+        }
+        var edit = currentEdit();
+        var value = edit ? (edit.tpl ? 'type' : 'page') : state.scope;
+        var sel = h('select', { 'class': 'wnvc-input' }, [
+            h('option', { value: 'page', text: 'Só esta página' }),
+            h('option', { value: 'type', text: 'Todos os singles de ' + (state.label || state.single) })
+        ]);
+        sel.value = canTemplate() ? value : 'page';
+        sel.disabled = !canTemplate();
+        sel.addEventListener('change', function () {
+            state.scope = sel.value;
+            var e = currentEdit();
+            if (e) {
+                // Muda o âmbito de uma edição já feita: passa para a outra configuração.
+                e.tpl = sel.value === 'type';
+                e.h = e.h || state.sel.sig;
+                saveSetting();
+            }
+            render();
+        });
+        var box = h('div', { 'class': 'wnvc-scope' }, [field('Aplicar a', sel)]);
+        if (state.sel.postField) {
+            box.appendChild(h('p', { 'class': 'wnvc-hint', text: 'Este bloco mostra o título ou a imagem deste post, por isso só pode ser alterado nesta página. Para os dados do post use a secção Post.' }));
+        } else if (sel.value === 'type') {
+            box.appendChild(h('p', { 'class': 'wnvc-hint', text: 'Aplica-se nos singles onde este elemento é igual ao desta página.' }));
+        }
+        ui.body.appendChild(box);
     }
 
     function resetElement() {
@@ -1229,11 +1284,20 @@
             // Página carregada (ou recarregada): as edições já vêm aplicadas pelo servidor.
             state.path = info.path || '/';
             state.key = keyForPath(state.path);
-            var value = api.has('wnvc_edits[' + state.key + ']') ? api('wnvc_edits[' + state.key + ']').get() : null;
-            var list = value && Array.isArray(value.edits) ? value.edits : [];
+            state.single = info.single || null;
+            state.label = info.label || '';
+            state.tplKey = state.single ? keyForPath('@single:' + state.single) : '';
+            function listOf(key) {
+                var v = key && api.has('wnvc_edits[' + key + ']') ? api('wnvc_edits[' + key + ']').get() : null;
+                return v && Array.isArray(v.edits) ? v.edits : [];
+            }
+            // Mesma ordem do servidor: modelo primeiro, depois a página.
+            var list = listOf(state.tplKey).map(function (e) {
+                return Object.assign({ tpl: true }, e);
+            }).concat(listOf(state.key));
             var applied = Array.isArray(info.applied) ? info.applied : [];
             state.edits = list.map(function (e, i) {
-                return { s: e.s, html: e.html, cur: applied[i] || e.s };
+                return { s: e.s, html: e.html, h: e.h, tpl: !!e.tpl, cur: applied[i] || e.s };
             });
 
             api.previewer.send('wnvc-mode', state.on);

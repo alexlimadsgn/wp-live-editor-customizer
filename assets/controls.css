@@ -563,3 +563,9 @@ body.wnvc-open #wnvc-layers-fab {
     color: #787c82;
     font-size: 12px;
 }
+
+#wnvc-panel .wnvc-scope {
+    margin: 0 0 12px;
+    padding: 0 0 12px;
+    border-bottom: 1px solid #f0f0f1;
+}
