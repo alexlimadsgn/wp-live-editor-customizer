@@ -35,6 +35,7 @@ Transforma o Personalizar clássico do WordPress (Aparência › Personalizar) n
 
 ## Histórico
 
+- **0.4.1**: os ficheiros do editor passam a ser servidos por admin-ajax.php (só para quem tem sessão iniciada), porque caches de servidor como o nginx do cPanel ignoravam o ?ver= e continuavam a servir versões antigas. Desligar com o filtro `wnvc_asset_loader`.
 - **0.4.0**: cards de posts e CPT reconhecidos (classe post-ID ou link do card); secção "Post" no painel para editar título, resumo e imagem destacada do próprio post, em rascunho até Publicar (configuração `wnvc_post[ID]`).
 - **0.3.0**: cards e blocos (ex.: itens de CPT) mostram todos os campos editáveis de uma vez: textos, imagens, imagens de fundo e links; camadas decorativas por cima dos cards são ignoradas na seleção; textos editados sem ver HTML (negrito e itálico).
 - **0.2.2**: painel só abre com um elemento selecionado; ficheiros carregados com a data de alteração para o cache não servir versões antigas.

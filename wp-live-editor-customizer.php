@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Live Editor no Personalizar
  * Description:       Transforma o Personalizar clássico num editor visual: selecione elementos na pré-visualização e edite-os num painel de propriedades à direita. As alterações ficam em rascunho até Publicar.
- * Version:           0.4.0
+ * Version:           0.4.1
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            Divulgue Web
@@ -14,7 +14,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('WNVC_VERSION', '0.4.0');
+define('WNVC_VERSION', '0.4.1');
 define('WNVC_URL', plugin_dir_url(__FILE__));
 define('WNVC_DIR', plugin_dir_path(__FILE__));
 
@@ -33,6 +33,7 @@ final class WNVC_Plugin {
         add_filter('customize_dynamic_setting_args', [__CLASS__, 'dynamic_setting_args'], 10, 2);
         add_filter('customize_dynamic_setting_class', [__CLASS__, 'dynamic_setting_class'], 10, 3);
         add_action('wp_ajax_wnvc_resolve_post', [__CLASS__, 'ajax_resolve_post']);
+        add_action('wp_ajax_wnvc_asset', [__CLASS__, 'ajax_asset']);
 
         add_action('customize_controls_enqueue_scripts', [__CLASS__, 'enqueue_controls']);
         add_action('customize_preview_init', [__CLASS__, 'enqueue_preview']);
@@ -45,6 +46,50 @@ final class WNVC_Plugin {
     private static function ver(string $file): string {
         $mtime = @filemtime(WNVC_DIR . 'assets/' . $file);
         return WNVC_VERSION . ($mtime ? '.' . $mtime : '');
+    }
+
+    /** Ficheiros do editor servidos pelo carregador (só utilizadores com sessão iniciada). */
+    const EDITOR_ASSETS = ['controls.js', 'controls.css', 'preview.js', 'preview.css'];
+
+    /**
+     * Endereço dos ficheiros do editor.
+     *
+     * Alguns servidores (ex.: nginx com cache no cPanel) guardam .js/.css estáticos durante
+     * semanas e ignoram o ?ver=, por isso uma atualização do plugin continuava a servir a
+     * versão antiga. O editor só é usado por quem tem sessão iniciada: os ficheiros passam
+     * por admin-ajax.php, que esses caches não guardam para utilizadores autenticados.
+     * Para desligar: add_filter('wnvc_asset_loader', '__return_false').
+     */
+    private static function asset_url(string $file): string {
+        if (in_array($file, self::EDITOR_ASSETS, true) && apply_filters('wnvc_asset_loader', true)) {
+            return add_query_arg([
+                'action' => 'wnvc_asset',
+                'f'      => $file,
+                'v'      => self::ver($file),
+            ], admin_url('admin-ajax.php'));
+        }
+        return WNVC_URL . 'assets/' . $file;
+    }
+
+    public static function ajax_asset(): void {
+        $file = isset($_GET['f']) ? sanitize_file_name(wp_unslash((string) $_GET['f'])) : '';
+        if (!in_array($file, self::EDITOR_ASSETS, true) || !self::can_use()) {
+            status_header(404);
+            exit;
+        }
+        $path = WNVC_DIR . 'assets/' . $file;
+        if (!is_readable($path)) {
+            status_header(404);
+            exit;
+        }
+        $type = substr($file, -3) === '.js' ? 'application/javascript' : 'text/css';
+        header('Content-Type: ' . $type . '; charset=UTF-8');
+        // O endereço muda a cada versão do ficheiro (parâmetro v): o browser pode guardar,
+        // proxies partilhados não (private).
+        header('Cache-Control: private, max-age=31536000');
+        header('X-Content-Type-Options: nosniff');
+        readfile($path);
+        exit;
     }
 
     private static function can_use(): bool {
@@ -243,8 +288,8 @@ final class WNVC_Plugin {
 
         // Biblioteca de Média para trocar imagens a partir do painel.
         wp_enqueue_media();
-        wp_enqueue_style('wnvc-controls', WNVC_URL . 'assets/controls.css', [], self::ver('controls.css'));
-        wp_enqueue_script('wnvc-controls', WNVC_URL . 'assets/controls.js', ['customize-controls'], self::ver('controls.js'), true);
+        wp_enqueue_style('wnvc-controls', self::asset_url('controls.css'), [], self::ver('controls.css'));
+        wp_enqueue_script('wnvc-controls', self::asset_url('controls.js'), ['customize-controls'], self::ver('controls.js'), true);
         wp_localize_script('wnvc-controls', 'WNVC', [
             'canCss'     => current_user_can('edit_css'),
             'cssSetting' => 'custom_css[' . get_stylesheet() . ']',
@@ -259,8 +304,8 @@ final class WNVC_Plugin {
         }
 
         add_action('wp_enqueue_scripts', static function (): void {
-            wp_enqueue_style('wnvc-preview', WNVC_URL . 'assets/preview.css', [], self::ver('preview.css'));
-            wp_enqueue_script('wnvc-preview', WNVC_URL . 'assets/preview.js', ['customize-preview'], self::ver('preview.js'), true);
+            wp_enqueue_style('wnvc-preview', self::asset_url('preview.css'), [], self::ver('preview.css'));
+            wp_enqueue_script('wnvc-preview', self::asset_url('preview.js'), ['customize-preview'], self::ver('preview.js'), true);
         });
     }
 }
