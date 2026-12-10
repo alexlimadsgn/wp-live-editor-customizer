@@ -271,6 +271,208 @@
         return input;
     }
 
+    /* Nomes amigáveis: o painel nunca mostra tags nem HTML no separador Conteúdo. */
+    function friendlyName(el) {
+        var t = el.tagName;
+        if (/^H[1-6]$/.test(t)) {
+            return 'Título';
+        }
+        var names = {
+            A: 'Link', IMG: 'Imagem', P: 'Parágrafo', BUTTON: 'Botão', UL: 'Lista', OL: 'Lista', LI: 'Item de lista',
+            SECTION: 'Secção', HEADER: 'Cabeçalho', FOOTER: 'Rodapé', NAV: 'Navegação', ARTICLE: 'Item', FIGURE: 'Imagem',
+            FIGCAPTION: 'Legenda', BLOCKQUOTE: 'Citação', LABEL: 'Rótulo', SMALL: 'Texto pequeno', STRONG: 'Destaque'
+        };
+        if (names[t]) {
+            return names[t];
+        }
+        if (t === 'A' || el.getAttribute('role') === 'button' || /\bbtn\b|button/i.test(el.getAttribute('class') || '')) {
+            return 'Botão';
+        }
+        return isTextual(el) ? 'Texto' : 'Bloco';
+    }
+
+    function kindLabel(el) {
+        return friendlyName(el);
+    }
+
+    /** Campo de texto editável como texto (negrito/itálico), sem mostrar HTML. */
+    function richText(target, onChange) {
+        var wrap = h('div', { 'class': 'wnvc-rt' });
+        var bar = h('div', { 'class': 'wnvc-rt-bar' });
+        var box = h('div', { 'class': 'wnvc-rt-box', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true' });
+        box.innerHTML = target.innerHTML.trim();
+
+        [['bold', 'B', 'Negrito'], ['italic', 'I', 'Itálico']].forEach(function (c) {
+            var b = h('button', { type: 'button', 'class': 'wnvc-rt-btn wnvc-rt-' + c[0], title: c[2], text: c[1] });
+            b.addEventListener('mousedown', function (e) {
+                e.preventDefault();
+            });
+            b.addEventListener('click', function () {
+                box.focus();
+                document.execCommand(c[0]);
+                sync();
+            });
+            bar.appendChild(b);
+        });
+
+        function sync() {
+            // Só formatação inline: sem divs nem estilos colados de outros sítios.
+            var tmp = document.implementation.createHTMLDocument('').body;
+            tmp.innerHTML = box.innerHTML;
+            tmp.querySelectorAll('*').forEach(function (n) {
+                if (['B', 'STRONG', 'I', 'EM', 'BR', 'A', 'SPAN', 'U', 'SMALL', 'MARK', 'SUP', 'SUB'].indexOf(n.tagName) === -1) {
+                    n.replaceWith.apply(n, Array.prototype.slice.call(n.childNodes));
+                } else {
+                    n.removeAttribute('style');
+                }
+            });
+            target.innerHTML = tmp.innerHTML.replace(/(<br>\s*)+$/, '');
+            onChange();
+        }
+
+        box.addEventListener('input', sync);
+        box.addEventListener('paste', function (e) {
+            e.preventDefault();
+            var text = (e.clipboardData || window.clipboardData).getData('text/plain');
+            document.execCommand('insertText', false, text);
+        });
+        box.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                document.execCommand('insertLineBreak');
+            }
+        });
+
+        wrap.appendChild(bar);
+        wrap.appendChild(box);
+        return wrap;
+    }
+
+    /** Campo de imagem: miniatura, trocar pela Biblioteca de Média e URL. */
+    function imageField(labelText, url, onPick, alt) {
+        var box = h('div', { 'class': 'wnvc-field wnvc-img' });
+        box.appendChild(h('label', { text: labelText }));
+        var thumb = h('img', { 'class': 'wnvc-thumb', alt: '', src: url || '' });
+        box.appendChild(thumb);
+
+        function set(u, a) {
+            thumb.src = u;
+            onPick(u, a);
+        }
+
+        if (window.wp && window.wp.media) {
+            var pick = h('button', { type: 'button', 'class': 'button', text: 'Trocar imagem' });
+            pick.addEventListener('click', function () {
+                var frame = window.wp.media({ title: 'Escolher imagem', library: { type: 'image' }, multiple: false });
+                frame.on('select', function () {
+                    var a = frame.state().get('selection').first().toJSON();
+                    urlInput.value = a.url;
+                    set(a.url, a.alt || '');
+                });
+                frame.open();
+            });
+            box.appendChild(pick);
+        }
+        var urlInput = h('input', { type: 'text', 'class': 'wnvc-input wnvc-url', placeholder: 'https://', 'aria-label': labelText + ' (endereço)' });
+        urlInput.value = url || '';
+        urlInput.addEventListener('change', function () {
+            set(urlInput.value.trim(), null);
+        });
+        box.appendChild(urlInput);
+
+        if (alt) {
+            box.appendChild(field('Texto alternativo', textInput(alt.value, alt.onInput), 'Descreve a imagem para leitores de ecrã e motores de busca.'));
+        }
+        return box;
+    }
+
+    function setImg(img, url, altText) {
+        img.setAttribute('src', url);
+        img.removeAttribute('srcset');
+        img.removeAttribute('sizes');
+        if (altText && !img.getAttribute('alt')) {
+            img.setAttribute('alt', altText);
+        }
+    }
+
+    function linkFields(a, commit, labelText) {
+        var box = h('div', { 'class': 'wnvc-sub' });
+        box.appendChild(field(labelText || 'Link', textInput(a.getAttribute('href'), function (v) {
+            a.setAttribute('href', v);
+            commit();
+        }, { placeholder: 'https://' })));
+        var blank = h('input', { type: 'checkbox' });
+        blank.checked = a.getAttribute('target') === '_blank';
+        blank.addEventListener('change', function () {
+            if (blank.checked) {
+                a.setAttribute('target', '_blank');
+                a.setAttribute('rel', 'noopener');
+            } else {
+                a.removeAttribute('target');
+            }
+            commit();
+        });
+        box.appendChild(h('label', { 'class': 'wnvc-check' }, [blank, ' Abrir num novo separador']));
+        return box;
+    }
+
+    /** Texto "folha": só texto e formatação inline, com conteúdo visível. */
+    function isTextLeaf(n) {
+        return isTextual(n) && (n.textContent || '').trim() !== '' && VOID.indexOf(n.tagName) === -1;
+    }
+
+    /**
+     * Junta o que é editável dentro de um bloco (ex.: card de um CPT):
+     * textos, imagens (<img> e de fundo) e links, pela ordem em que aparecem.
+     */
+    function collect(root) {
+        var items = [];
+        var bgs = {};
+        ((state.sel && state.sel.backgrounds) || []).forEach(function (b) {
+            bgs[b.i] = b.url;
+        });
+        var all = root.querySelectorAll('*');
+        var index = new Map();
+        for (var i = 0; i < all.length; i++) {
+            index.set(all[i], i);
+        }
+        if (bgs[-1] !== undefined) {
+            items.push({ type: 'bg', el: root, url: bgs[-1] });
+        }
+        if (root.tagName === 'A') {
+            items.push({ type: 'link', el: root });
+        }
+
+        (function walk(node) {
+            for (var c = node.firstElementChild; c; c = c.nextElementSibling) {
+                if (items.length >= 40) {
+                    return;
+                }
+                var i = index.get(c);
+                if (bgs[i] !== undefined) {
+                    items.push({ type: 'bg', el: c, url: bgs[i] });
+                }
+                if (c.tagName === 'IMG') {
+                    items.push({ type: 'img', el: c });
+                    continue;
+                }
+                if (isTextLeaf(c)) {
+                    items.push({ type: 'text', el: c });
+                    if (c.tagName === 'A') {
+                        items.push({ type: 'link', el: c });
+                    }
+                    // Links dentro do texto ficam editáveis no próprio texto.
+                    continue;
+                }
+                if (c.tagName === 'A') {
+                    items.push({ type: 'link', el: c });
+                }
+                walk(c);
+            }
+        })(root);
+        return items;
+    }
+
     function renderContent() {
         var el = parse(state.draft);
         if (!el) {
@@ -278,78 +480,73 @@
             return;
         }
 
-        var tag = el.tagName;
         var form = h('div', { 'class': 'wnvc-form' });
-
-        form.appendChild(h('p', { 'class': 'wnvc-kind', text: kindLabel(el) }));
-
         function commit() {
             update(el.outerHTML);
         }
 
-        if (isTextual(el)) {
-            var area = h('textarea', { 'class': 'wnvc-input wnvc-text', rows: 4 });
-            area.value = el.innerHTML.trim();
-            area.addEventListener('input', function () {
-                el.innerHTML = area.value;
+        if (el.tagName === 'IMG') {
+            form.appendChild(h('p', { 'class': 'wnvc-kind', text: 'Imagem' }));
+            form.appendChild(imageField('Imagem', el.getAttribute('src'), function (u, a) {
+                setImg(el, u, a);
                 commit();
-            });
-            form.appendChild(field('Texto', area, 'Pode usar <strong>, <em>, <a> e <br>.'));
-        }
-
-        if (tag === 'A') {
-            form.appendChild(field('Link (URL)', textInput(el.getAttribute('href'), function (v) {
-                el.setAttribute('href', v);
-                commit();
-            }, { placeholder: 'https://' })));
-
-            var blank = h('input', { type: 'checkbox' });
-            blank.checked = el.getAttribute('target') === '_blank';
-            blank.addEventListener('change', function () {
-                if (blank.checked) {
-                    el.setAttribute('target', '_blank');
-                    el.setAttribute('rel', 'noopener');
-                } else {
-                    el.removeAttribute('target');
+            }, {
+                value: el.getAttribute('alt'),
+                onInput: function (v) {
+                    el.setAttribute('alt', v);
+                    commit();
                 }
-                commit();
-            });
-            form.appendChild(h('label', { 'class': 'wnvc-check' }, [blank, ' Abrir num novo separador']));
-        }
-
-        if (tag === 'IMG') {
-            var preview = h('img', { 'class': 'wnvc-thumb', alt: '', src: el.getAttribute('src') || '' });
-            form.appendChild(preview);
-            form.appendChild(field('Imagem (URL)', textInput(el.getAttribute('src'), function (v) {
-                el.setAttribute('src', v);
-                el.removeAttribute('srcset');
-                el.removeAttribute('sizes');
-                preview.src = v;
-                commit();
-            })));
-            if (window.wp && window.wp.media) {
-                var pick = h('button', { type: 'button', 'class': 'button', text: 'Escolher da Biblioteca de Média' });
-                pick.addEventListener('click', function () {
-                    var frame = window.wp.media({ title: 'Escolher imagem', library: { type: 'image' }, multiple: false });
-                    frame.on('select', function () {
-                        var a = frame.state().get('selection').first().toJSON();
-                        el.setAttribute('src', a.url);
-                        el.removeAttribute('srcset');
-                        el.removeAttribute('sizes');
-                        if (a.alt && !el.getAttribute('alt')) {
-                            el.setAttribute('alt', a.alt);
-                        }
-                        commit();
-                        render();
-                    });
-                    frame.open();
-                });
-                form.appendChild(pick);
+            }));
+        } else if (isTextLeaf(el)) {
+            form.appendChild(h('p', { 'class': 'wnvc-kind', text: friendlyName(el) }));
+            form.appendChild(h('div', { 'class': 'wnvc-field' }, [h('label', { text: 'Texto' }), richText(el, commit)]));
+            if (el.tagName === 'A') {
+                form.appendChild(linkFields(el, commit));
             }
-            form.appendChild(field('Texto alternativo', textInput(el.getAttribute('alt'), function (v) {
-                el.setAttribute('alt', v);
-                commit();
-            }), 'Descreve a imagem para leitores de ecrã e motores de busca.'));
+            var ownBg = ((state.sel && state.sel.backgrounds) || []).filter(function (b) { return b.i === -1; })[0];
+            if (ownBg) {
+                form.appendChild(imageField('Imagem de fundo', ownBg.url, function (u) {
+                    el.style.backgroundImage = 'url("' + u.replace(/"/g, '%22') + '")';
+                    commit();
+                }));
+            }
+        } else {
+            var items = collect(el);
+            form.appendChild(h('p', { 'class': 'wnvc-kind', text: friendlyName(el) + (items.length ? ' · ' + items.length + ' campos' : '') }));
+            if (!items.length) {
+                form.appendChild(h('p', { 'class': 'wnvc-hint', text: 'Este bloco não tem textos nem imagens. Selecione um elemento dentro dele ou use o separador Style.' }));
+            }
+            var counts = {};
+            items.forEach(function (it) {
+                if (it.type === 'text') {
+                    var name = it.el.tagName === 'A' ? 'Texto do link' : friendlyName(it.el);
+                    counts[name] = (counts[name] || 0) + 1;
+                    var preview = (it.el.textContent || '').trim();
+                    form.appendChild(h('div', { 'class': 'wnvc-field' }, [
+                        h('label', { text: name + (counts[name] > 1 ? ' ' + counts[name] : ''), title: preview }),
+                        richText(it.el, commit)
+                    ]));
+                } else if (it.type === 'img') {
+                    form.appendChild(imageField('Imagem', it.el.getAttribute('src'), function (u, a) {
+                        setImg(it.el, u, a);
+                        commit();
+                    }, {
+                        value: it.el.getAttribute('alt'),
+                        onInput: function (v) {
+                            it.el.setAttribute('alt', v);
+                            commit();
+                        }
+                    }));
+                } else if (it.type === 'bg') {
+                    form.appendChild(imageField('Imagem de fundo', it.url, function (u) {
+                        it.el.style.backgroundImage = 'url("' + u.replace(/"/g, '%22') + '")';
+                        commit();
+                    }));
+                } else if (it.type === 'link') {
+                    var txt = (it.el.textContent || '').trim();
+                    form.appendChild(linkFields(it.el, commit, txt ? 'Link de «' + (txt.length > 28 ? txt.slice(0, 28) + '…' : txt) + '»' : 'Link do bloco'));
+                }
+            });
         }
 
         var adv = h('details', { 'class': 'wnvc-adv' }, [h('summary', { text: 'Atributos' })]);
@@ -372,15 +569,6 @@
         form.appendChild(adv);
 
         ui.body.appendChild(form);
-    }
-
-    function kindLabel(el) {
-        var t = el.tagName;
-        if (/^H[1-6]$/.test(t)) {
-            return 'Título · <' + t.toLowerCase() + '>';
-        }
-        var names = { A: 'Link', IMG: 'Imagem', P: 'Parágrafo', BUTTON: 'Botão', UL: 'Lista', OL: 'Lista', LI: 'Item de lista', SECTION: 'Secção', HEADER: 'Cabeçalho', FOOTER: 'Rodapé', NAV: 'Navegação', DIV: 'Bloco', SPAN: 'Texto' };
-        return (names[t] || 'Elemento') + ' · <' + t.toLowerCase() + '>';
     }
 
     /* ── Separador Style ────────────────────────────────────────────── */

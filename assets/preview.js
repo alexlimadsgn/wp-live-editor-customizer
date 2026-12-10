@@ -141,6 +141,52 @@
         return out;
     }
 
+    var MEDIA = 'img,svg,video,picture,iframe,canvas,input,button,select,textarea';
+
+    function bgUrl(el) {
+        var m = /url\(["']?([^"')]+)["']?\)/.exec(window.getComputedStyle(el).backgroundImage || '');
+        return m ? m[1] : '';
+    }
+
+    /**
+     * Camadas decorativas (gradientes, sombras, máscaras posicionadas por cima de cards)
+     * não têm nada para editar: a seleção passa para o bloco que as contém.
+     */
+    function isDecorative(el) {
+        if (!el || el.nodeType !== 1 || el.matches(MEDIA) || el.querySelector(MEDIA)) {
+            return false;
+        }
+        if ((el.textContent || '').trim() !== '' || bgUrl(el)) {
+            return false;
+        }
+        var pos = window.getComputedStyle(el).position;
+        return pos === 'absolute' || pos === 'fixed';
+    }
+
+    function pick(el) {
+        while (el && el !== document.body && (isDecorative(el) || !isEditable(el))) {
+            el = el.parentElement;
+        }
+        return el && el !== document.body && isEditable(el) ? el : null;
+    }
+
+    /** Imagens de fundo (CSS) do elemento e descendentes, pela ordem de querySelectorAll('*'); -1 = o próprio. */
+    function backgrounds(el) {
+        var out = [];
+        var own = bgUrl(el);
+        if (own) {
+            out.push({ i: -1, url: own });
+        }
+        var all = el.querySelectorAll('*');
+        for (var i = 0; i < all.length && out.length < 40; i++) {
+            var u = bgUrl(all[i]);
+            if (u) {
+                out.push({ i: i, url: u });
+            }
+        }
+        return out;
+    }
+
     function select(el) {
         state.selected = el;
         sync();
@@ -149,13 +195,13 @@
             tag: el.tagName.toLowerCase(),
             html: el.outerHTML,
             crumb: crumb(el),
-            computed: computed(el)
+            computed: computed(el),
+            backgrounds: backgrounds(el)
         } : null);
     }
 
     function onMove(e) {
-        var el = e.target;
-        state.hover = isEditable(el) ? el : null;
+        state.hover = pick(e.target);
         sync();
     }
 
@@ -172,8 +218,11 @@
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
-        if (e.type === 'click' && isEditable(e.target)) {
-            select(e.target);
+        if (e.type === 'click') {
+            var el = pick(e.target);
+            if (el) {
+                select(el);
+            }
         }
     }
 

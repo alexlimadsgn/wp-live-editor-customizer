@@ -35,6 +35,7 @@ Transforma o Personalizar clássico do WordPress (Aparência › Personalizar) n
 
 ## Histórico
 
+- **0.3.0**: cards e blocos (ex.: itens de CPT) mostram todos os campos editáveis de uma vez: textos, imagens, imagens de fundo e links; camadas decorativas por cima dos cards são ignoradas na seleção; textos editados sem ver HTML (negrito e itálico).
 - **0.2.2**: painel só abre com um elemento selecionado; ficheiros carregados com a data de alteração para o cache não servir versões antigas.
 - **0.2.1**: corrige a seleção de elementos no WordPress real (o script da pré-visualização terminava antes de o Personalizar arrancar); arranque também com scripts adiados por plugins de cache; botão passa a lápis flutuante à direita; aviso quando a pré-visualização não responde.
 - **0.2.0**: edições gravadas no changeset do Personalizar (rascunho → Publicar) e aplicadas no site; separador Style a escrever no CSS adicional ou no próprio elemento.
