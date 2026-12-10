@@ -230,6 +230,61 @@
         return null;
     }
 
+    /* ── Camadas: filhos de um elemento para a árvore do painel ─────── */
+
+    var NAMES = {
+        HEADER: 'Cabeçalho', FOOTER: 'Rodapé', NAV: 'Navegação', MAIN: 'Conteúdo principal', SECTION: 'Secção',
+        ARTICLE: 'Item', ASIDE: 'Barra lateral', P: 'Parágrafo', A: 'Link', IMG: 'Imagem', PICTURE: 'Imagem',
+        FIGURE: 'Imagem', UL: 'Lista', OL: 'Lista', LI: 'Item de lista', BUTTON: 'Botão', FORM: 'Formulário',
+        INPUT: 'Campo', TEXTAREA: 'Campo', SELECT: 'Campo', VIDEO: 'Vídeo', IFRAME: 'Incorporado', SVG: 'Ícone',
+        BLOCKQUOTE: 'Citação', TABLE: 'Tabela', SPAN: 'Texto', STRONG: 'Texto', EM: 'Texto', SMALL: 'Texto', LABEL: 'Rótulo'
+    };
+
+    function niceName(el) {
+        var t = el.tagName.toUpperCase();
+        if (/^H[1-6]$/.test(t)) {
+            return 'Título ' + t.charAt(1);
+        }
+        return NAMES[t] || 'Bloco';
+    }
+
+    function snippet(el) {
+        if (el.tagName === 'IMG') {
+            return el.getAttribute('alt') || '';
+        }
+        var txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+        return txt.length > 42 ? txt.slice(0, 42) + '…' : txt;
+    }
+
+    function visible(el) {
+        return el.getClientRects().length > 0;
+    }
+
+    function layerChildren(el) {
+        return Array.prototype.filter.call(el.children, function (c) {
+            return isEditable(c) && !isDecorative(c) && visible(c);
+        });
+    }
+
+    function childrenOf(selector) {
+        var el = selector === 'body' ? document.body : find(selector);
+        if (!el) {
+            return null;
+        }
+        return layerChildren(el).slice(0, 300).map(function (c) {
+            var cls = (c.getAttribute('class') || '').trim().split(/\s+/).filter(function (x) {
+                return x && x.indexOf('wnvc-') !== 0;
+            })[0] || '';
+            return {
+                selector: selectorFor(c),
+                name: niceName(c),
+                cls: cls,
+                text: snippet(c),
+                kids: layerChildren(c).length
+            };
+        });
+    }
+
     function select(el) {
         state.selected = el;
         sync();
@@ -362,6 +417,17 @@
         window.addEventListener('resize', sync);
 
         api.preview.bind('wnvc-mode', setMode);
+        api.preview.bind('wnvc-children', function (selector) {
+            api.preview.send('wnvc-children-result', { selector: selector, items: childrenOf(selector) });
+        });
+
+        // Destaque de um elemento ao passar o rato na árvore de camadas.
+        api.preview.bind('wnvc-hover-path', function (selector) {
+            var el = selector ? find(selector) : null;
+            state.hover = el && isEditable(el) ? el : null;
+            sync();
+        });
+
         api.preview.bind('wnvc-clear', function () {
             state.selected = null;
             sync();

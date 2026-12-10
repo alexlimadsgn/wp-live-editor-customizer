@@ -91,13 +91,23 @@
             '<svg class="wnvc-fab-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
         document.body.appendChild(ui.toggle);
 
-        ui.tabs = ['content', 'style', 'html'].map(function (name) {
+        // Botão das camadas (acima do lápis, só com o modo de edição ligado).
+        ui.layersBtn = h('button', {
+            type: 'button',
+            id: 'wnvc-layers-fab',
+            'aria-label': 'Camadas da página',
+            title: 'Camadas da página'
+        });
+        ui.layersBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 10 5-10 5L2 7Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>';
+        document.body.appendChild(ui.layersBtn);
+
+        ui.tabs = ['content', 'style', 'html', 'layers'].map(function (name) {
             return h('button', {
                 type: 'button',
                 role: 'tab',
                 'class': 'wnvc-tab',
                 'data-tab': name,
-                text: { content: 'Conteúdo', style: 'Style', html: 'HTML' }[name]
+                text: { content: 'Conteúdo', style: 'Style', html: 'HTML', layers: 'Camadas' }[name]
             });
         });
 
@@ -132,7 +142,18 @@
         // Fechar o painel limpa a seleção; o modo de edição continua ligado.
         ui.close.addEventListener('click', function () {
             api.previewer.send('wnvc-clear');
+            api.previewer.send('wnvc-hover-path', null);
             state.sel = null;
+            state.layersOpen = false;
+            render();
+        });
+        ui.layersBtn.addEventListener('click', function () {
+            if (!state.on) {
+                setMode(true);
+            }
+            var showing = state.layersOpen && state.tab === 'layers';
+            state.layersOpen = !showing;
+            state.tab = showing ? 'content' : 'layers';
             render();
         });
         ui.tabs.forEach(function (tab) {
@@ -192,7 +213,8 @@
 
     function render() {
         // O painel só aparece com um elemento selecionado: assim não tapa a página antes da escolha.
-        document.body.classList.toggle('wnvc-open', state.on && !!state.sel);
+        // (ou com as camadas abertas pelo botão próprio).
+        document.body.classList.toggle('wnvc-open', state.on && (!!state.sel || (state.layersOpen && state.tab === 'layers')));
         ui.tabs.forEach(function (tab) {
             var on = tab.getAttribute('data-tab') === state.tab;
             tab.classList.toggle('is-active', on);
@@ -205,6 +227,11 @@
         var edit = currentEdit();
         ui.reset.hidden = !edit;
         setStatus(edit ? 'Editado' : (state.sel ? 'Original' : ''), edit ? 'edited' : '');
+
+        if (state.tab === 'layers') {
+            renderLayers();
+            return;
+        }
 
         if (!state.sel) {
             ui.body.appendChild(h('div', { 'class': 'wnvc-empty' }, [
@@ -967,6 +994,112 @@
         return /^#[0-9a-f]{6}$/i.test(color || '') ? color : '#000000';
     }
 
+    /* ── Separador Camadas ──────────────────────────────────────────── */
+
+    var tree = { kids: {}, open: { body: true }, pending: {} };
+
+    function resetTree() {
+        tree.kids = {};
+        tree.pending = {};
+    }
+
+    function requestKids(selector) {
+        if (tree.kids[selector] || tree.pending[selector]) {
+            return;
+        }
+        tree.pending[selector] = true;
+        api.previewer.send('wnvc-children', selector);
+    }
+
+    function renderLayers() {
+        ui.layers = h('div', { 'class': 'wnvc-layers' });
+        ui.body.appendChild(ui.layers);
+        // Abre o caminho até ao elemento selecionado.
+        if (state.sel) {
+            (state.sel.crumb || []).slice(0, -1).forEach(function (c) {
+                tree.open[c.selector] = true;
+            });
+        }
+        Object.keys(tree.open).forEach(function (k) {
+            if (tree.open[k]) {
+                requestKids(k);
+            }
+        });
+        drawTree();
+    }
+
+    function drawTree() {
+        if (!ui.layers || !document.contains(ui.layers)) {
+            return;
+        }
+        ui.layers.innerHTML = '';
+        ui.layers.appendChild(layerList('body', 0));
+        var cur = ui.layers.querySelector('.is-current');
+        if (cur) {
+            cur.scrollIntoView({ block: 'nearest' });
+        }
+    }
+
+    function layerList(selector, depth) {
+        var ul = h('ul', { 'class': 'wnvc-tree', role: depth ? 'group' : 'tree' });
+        var items = tree.kids[selector];
+        if (!items) {
+            ul.appendChild(h('li', { 'class': 'wnvc-tree-msg', text: 'A carregar…' }));
+            return ul;
+        }
+        if (!items.length) {
+            ul.appendChild(h('li', { 'class': 'wnvc-tree-msg', text: 'Sem elementos visíveis.' }));
+            return ul;
+        }
+        items.forEach(function (it) {
+            var open = !!tree.open[it.selector];
+            var current = state.sel && state.sel.selector === it.selector;
+            var li = h('li', { role: 'treeitem', 'aria-expanded': it.kids ? String(open) : null });
+            var row = h('div', { 'class': 'wnvc-tree-row' + (current ? ' is-current' : '') });
+            row.style.paddingLeft = (4 + depth * 14) + 'px';
+
+            var tog = h('button', { type: 'button', 'class': 'wnvc-tree-tog', 'aria-label': open ? 'Fechar' : 'Abrir', tabindex: '-1' });
+            tog.textContent = it.kids ? (open ? '▾' : '▸') : '';
+            tog.disabled = !it.kids;
+            tog.addEventListener('click', function () {
+                tree.open[it.selector] = !open;
+                if (!open) {
+                    requestKids(it.selector);
+                }
+                drawTree();
+            });
+
+            var lab = h('button', { type: 'button', 'class': 'wnvc-tree-label' }, [
+                h('span', { 'class': 'wnvc-tree-name', text: it.name }),
+                it.cls ? h('span', { 'class': 'wnvc-tree-cls', text: '.' + it.cls }) : null,
+                it.text ? h('span', { 'class': 'wnvc-tree-text', text: it.text }) : null
+            ]);
+            lab.addEventListener('click', function () {
+                api.previewer.send('wnvc-select-path', it.selector);
+            });
+            lab.addEventListener('dblclick', function () {
+                state.tab = 'content';
+                api.previewer.send('wnvc-select-path', it.selector);
+            });
+
+            row.addEventListener('mouseenter', function () {
+                api.previewer.send('wnvc-hover-path', it.selector);
+            });
+            row.addEventListener('mouseleave', function () {
+                api.previewer.send('wnvc-hover-path', null);
+            });
+
+            row.appendChild(tog);
+            row.appendChild(lab);
+            li.appendChild(row);
+            if (it.kids && open) {
+                li.appendChild(layerList(it.selector, depth + 1));
+            }
+            ul.appendChild(li);
+        });
+        return ul;
+    }
+
     /* ── Separador HTML ─────────────────────────────────────────────── */
 
     function renderHtml() {
@@ -1080,6 +1213,9 @@
         api.previewer.bind('wnvc-ready', function (info) {
             info = info || {};
             state.alive = true;
+            if (!info.ping) {
+                resetTree();
+            }
             ui.toggle.classList.remove('is-error');
             ui.toggle.title = 'Editor visual: selecionar e editar elementos';
             // Resposta a um ping com a mesma página: não perde a seleção atual.
@@ -1108,6 +1244,17 @@
             }
         });
 
+        api.previewer.bind('wnvc-children-result', function (res) {
+            if (!res) {
+                return;
+            }
+            delete tree.pending[res.selector];
+            tree.kids[res.selector] = res.items || [];
+            if (state.tab === 'layers') {
+                drawTree();
+            }
+        });
+
         api.previewer.bind('wnvc-select', function (data) {
             state.sel = data;
             state.draft = data ? data.html : '';
@@ -1133,6 +1280,7 @@
                 return;
             }
             // A tag pode ter mudado: atualiza o seletor do elemento e da edição.
+            resetTree();
             if (state.pendingEdit) {
                 state.pendingEdit.cur = res.selector;
                 state.pendingEdit = null;

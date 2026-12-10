@@ -35,6 +35,7 @@ Transforma o Personalizar clássico do WordPress (Aparência › Personalizar) n
 
 ## Histórico
 
+- **0.5.0**: separador **Camadas** com a árvore da página (nomes legíveis, classe e excerto de texto), aberto também pelo botão de camadas acima do lápis; passar o rato destaca o elemento na pré-visualização, clicar seleciona-o.
 - **0.4.1**: os ficheiros do editor passam a ser servidos por admin-ajax.php (só para quem tem sessão iniciada), porque caches de servidor como o nginx do cPanel ignoravam o ?ver= e continuavam a servir versões antigas. Desligar com o filtro `wnvc_asset_loader`.
 - **0.4.0**: cards de posts e CPT reconhecidos (classe post-ID ou link do card); secção "Post" no painel para editar título, resumo e imagem destacada do próprio post, em rascunho até Publicar (configuração `wnvc_post[ID]`).
 - **0.3.0**: cards e blocos (ex.: itens de CPT) mostram todos os campos editáveis de uma vez: textos, imagens, imagens de fundo e links; camadas decorativas por cima dos cards são ignoradas na seleção; textos editados sem ver HTML (negrito e itálico).

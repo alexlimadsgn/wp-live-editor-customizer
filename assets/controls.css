@@ -449,3 +449,117 @@ body.wnvc-open #wnvc-panel {
 #wnvc-panel .wnvc-sep-title {
     margin-top: 4px;
 }
+
+/* Botão das camadas (acima do lápis) */
+#wnvc-layers-fab {
+    position: fixed;
+    right: 30px;
+    bottom: 88px;
+    z-index: 600000;
+    display: none;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: #fff;
+    color: #1d2327;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, .25);
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    transition: right .2s ease;
+}
+#wnvc-layers-fab svg {
+    width: 18px;
+    height: 18px;
+}
+body.wnvc-editing #wnvc-layers-fab {
+    display: flex;
+}
+body.wnvc-open #wnvc-layers-fab {
+    right: calc(var(--wnvc-w) + 30px);
+}
+#wnvc-layers-fab:hover,
+#wnvc-layers-fab:focus-visible {
+    color: #2563eb;
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+}
+
+/* Árvore de camadas */
+#wnvc-panel .wnvc-tree {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+#wnvc-panel .wnvc-tree li {
+    margin: 0;
+}
+#wnvc-panel .wnvc-tree-row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    border-radius: 4px;
+}
+#wnvc-panel .wnvc-tree-row:hover {
+    background: #f0f0f1;
+}
+#wnvc-panel .wnvc-tree-row.is-current {
+    background: #e8f0fe;
+    box-shadow: inset 2px 0 0 #2563eb;
+}
+#wnvc-panel .wnvc-tree-tog {
+    flex: 0 0 18px;
+    width: 18px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #50575e;
+    font-size: 11px;
+    cursor: pointer;
+}
+#wnvc-panel .wnvc-tree-tog:disabled {
+    cursor: default;
+}
+#wnvc-panel .wnvc-tree-label {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: baseline;
+    gap: 6px;
+    padding: 4px 4px 4px 0;
+    border: 0;
+    background: none;
+    text-align: left;
+    cursor: pointer;
+    font-size: 12px;
+    color: #1d2327;
+}
+#wnvc-panel .wnvc-tree-name {
+    flex: none;
+    font-weight: 600;
+}
+#wnvc-panel .wnvc-tree-cls {
+    flex: none;
+    color: #2563eb;
+    font-family: Consolas, Monaco, monospace;
+    font-size: 11px;
+    max-width: 110px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#wnvc-panel .wnvc-tree-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #787c82;
+}
+#wnvc-panel .wnvc-tree-msg {
+    padding: 4px 24px;
+    color: #787c82;
+    font-size: 12px;
+}
