@@ -1,0 +1,63 @@
+/* Live Editor no Personalizar — contornos na pré-visualização. */
+
+#wnvc-ui {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2147483000;
+}
+
+#wnvc-ui .wnvc-box {
+    position: fixed;
+    top: 0;
+    left: 0;
+    box-sizing: border-box;
+    opacity: 0;
+    pointer-events: none;
+    will-change: transform;
+}
+
+#wnvc-ui .wnvc-box.is-visible {
+    opacity: 1;
+}
+
+#wnvc-ui .wnvc-hover {
+    border: 1px dashed #3b82f6;
+    background: rgba(59, 130, 246, .06);
+}
+
+#wnvc-ui .wnvc-selected {
+    border: 2px solid #2563eb;
+}
+
+#wnvc-ui .wnvc-tag {
+    position: absolute;
+    left: -2px;
+    bottom: 100%;
+    padding: 2px 7px;
+    border-radius: 4px 4px 0 0;
+    background: #2563eb;
+    color: #fff;
+    font: 500 11px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    white-space: nowrap;
+}
+
+#wnvc-ui .wnvc-hover .wnvc-tag {
+    background: #3b82f6;
+}
+
+#wnvc-ui .is-top .wnvc-tag {
+    bottom: auto;
+    top: 0;
+    border-radius: 0 0 4px 0;
+}
+
+html.wnvc-active body,
+html.wnvc-active body * {
+    cursor: default !important;
+}
+
+/* Os atalhos de lápis do Personalizar competem com a seleção: escondidos no modo de edição. */
+html.wnvc-active .customize-partial-edit-shortcut {
+    display: none !important;
+}

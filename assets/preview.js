@@ -1,0 +1,284 @@
+/**
+ * Live Editor no Personalizar — pré-visualização (iframe).
+ *
+ * Mostra contornos ao passar o rato, seleciona elementos ao clicar e aplica
+ * as alterações enviadas pelo painel de propriedades. Comunica com a janela
+ * do Personalizar através de wp.customize.preview (postMessage).
+ */
+(function (api) {
+    'use strict';
+
+    if (!api || !api.preview) {
+        return;
+    }
+
+    var state = {
+        on: false,
+        hover: null,
+        selected: null
+    };
+
+    var ui = {};
+
+    /* ── Utilidades ─────────────────────────────────────────────────── */
+
+    function isOwn(el) {
+        return !!(el && el.closest && el.closest('#wnvc-ui'));
+    }
+
+    function isEditable(el) {
+        if (!el || el.nodeType !== 1 || el === document.body || el === document.documentElement) {
+            return false;
+        }
+        if (isOwn(el)) {
+            return false;
+        }
+        // Atalhos de edição do próprio Personalizar e barra de administração.
+        if (el.closest('.customize-partial-edit-shortcut, #wpadminbar')) {
+            return false;
+        }
+        var tag = el.tagName;
+        return tag !== 'SCRIPT' && tag !== 'STYLE' && tag !== 'LINK' && tag !== 'META' && tag !== 'NOSCRIPT';
+    }
+
+    /** Caminho estável: body > tag:nth-of-type(n) > … */
+    function selectorFor(el) {
+        var parts = [];
+        while (el && el.nodeType === 1 && el !== document.body) {
+            var i = 1;
+            var sib = el;
+            while ((sib = sib.previousElementSibling)) {
+                if (sib.tagName === el.tagName) {
+                    i++;
+                }
+            }
+            parts.unshift(el.tagName.toLowerCase() + ':nth-of-type(' + i + ')');
+            el = el.parentElement;
+        }
+        return parts.length ? 'body > ' + parts.join(' > ') : 'body';
+    }
+
+    function find(selector) {
+        try {
+            return document.querySelector(selector);
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function label(el) {
+        var name = el.tagName.toLowerCase();
+        if (el.id) {
+            return name + '#' + el.id;
+        }
+        var cls = (el.getAttribute('class') || '').trim().split(/\s+/).filter(function (c) {
+            return c && c.indexOf('wnvc-') !== 0;
+        });
+        return cls.length ? name + '.' + cls[0] : name;
+    }
+
+    function crumb(el) {
+        var list = [];
+        for (var n = el; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) {
+            list.unshift({ selector: selectorFor(n), label: label(n) });
+        }
+        return list;
+    }
+
+    /* ── Contornos ──────────────────────────────────────────────────── */
+
+    function buildUI() {
+        var root = document.createElement('div');
+        root.id = 'wnvc-ui';
+        root.innerHTML =
+            '<div class="wnvc-box wnvc-hover"><span class="wnvc-tag"></span></div>' +
+            '<div class="wnvc-box wnvc-selected"><span class="wnvc-tag"></span></div>';
+        // Fora do <body>: não altera o nth-of-type dos elementos da página.
+        document.documentElement.appendChild(root);
+        ui.root = root;
+        ui.hover = root.querySelector('.wnvc-hover');
+        ui.selected = root.querySelector('.wnvc-selected');
+    }
+
+    function place(box, el) {
+        if (!el || !document.contains(el)) {
+            box.classList.remove('is-visible');
+            return;
+        }
+        var r = el.getBoundingClientRect();
+        box.style.transform = 'translate(' + r.left + 'px,' + r.top + 'px)';
+        box.style.width = Math.max(0, r.width) + 'px';
+        box.style.height = Math.max(0, r.height) + 'px';
+        box.querySelector('.wnvc-tag').textContent = label(el);
+        box.classList.toggle('is-top', r.top < 22);
+        box.classList.add('is-visible');
+    }
+
+    function sync() {
+        if (!state.on) {
+            return;
+        }
+        place(ui.hover, state.hover && state.hover !== state.selected ? state.hover : null);
+        place(ui.selected, state.selected);
+    }
+
+    /* ── Seleção ────────────────────────────────────────────────────── */
+
+    // Propriedades lidas para mostrar como valor de referência na aba Style.
+    var STYLE_PROPS = ['display', 'flex-direction', 'justify-content', 'align-items', 'gap', 'margin', 'padding',
+        'width', 'max-width', 'height', 'min-height', 'font-family', 'font-size', 'font-weight', 'line-height',
+        'letter-spacing', 'text-align', 'text-transform', 'color', 'background-color', 'background-image',
+        'border', 'border-radius', 'box-shadow', 'opacity'];
+
+    function computed(el) {
+        var cs = window.getComputedStyle(el);
+        var out = {};
+        STYLE_PROPS.forEach(function (p) {
+            out[p] = cs.getPropertyValue(p);
+        });
+        return out;
+    }
+
+    function select(el) {
+        state.selected = el;
+        sync();
+        api.preview.send('wnvc-select', el ? {
+            selector: selectorFor(el),
+            tag: el.tagName.toLowerCase(),
+            html: el.outerHTML,
+            crumb: crumb(el),
+            computed: computed(el)
+        } : null);
+    }
+
+    function onMove(e) {
+        var el = e.target;
+        state.hover = isEditable(el) ? el : null;
+        sync();
+    }
+
+    function onLeave() {
+        state.hover = null;
+        sync();
+    }
+
+    function onClick(e) {
+        if (!state.on || isOwn(e.target)) {
+            return;
+        }
+        // Em modo de edição os cliques selecionam em vez de navegar.
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        if (e.type === 'click' && isEditable(e.target)) {
+            select(e.target);
+        }
+    }
+
+    function onKey(e) {
+        if (!state.on || !state.selected) {
+            return;
+        }
+        if (e.key === 'Escape') {
+            select(null);
+        }
+    }
+
+    function setMode(on) {
+        state.on = !!on;
+        document.documentElement.classList.toggle('wnvc-active', state.on);
+        if (!state.on) {
+            state.hover = null;
+            state.selected = null;
+            ui.hover.classList.remove('is-visible');
+            ui.selected.classList.remove('is-visible');
+        }
+    }
+
+    /* ── Alterações vindas do painel ────────────────────────────────── */
+
+    /**
+     * Substitui o elemento pelo HTML recebido (um único elemento).
+     * Devolve o novo seletor, que muda se a tag mudar.
+     */
+    function apply(data) {
+        var el = find(data.selector);
+        if (!el) {
+            return { ok: false, error: 'Elemento não encontrado na pré-visualização.' };
+        }
+
+        var tpl = document.createElement('template');
+        tpl.innerHTML = data.html || '';
+        var nodes = Array.prototype.filter.call(tpl.content.childNodes, function (n) {
+            return n.nodeType === 1 || (n.nodeType === 3 && n.textContent.trim() !== '');
+        });
+        if (nodes.length !== 1 || nodes[0].nodeType !== 1) {
+            return { ok: false, error: 'O HTML tem de ser um único elemento.' };
+        }
+
+        var next = nodes[0];
+        el.parentNode.replaceChild(next, el);
+
+        if (state.selected === el) {
+            state.selected = next;
+        }
+        if (state.hover === el) {
+            state.hover = null;
+        }
+        sync();
+
+        return { ok: true, selector: selectorFor(next), crumb: crumb(next) };
+    }
+
+    /* ── Arranque ───────────────────────────────────────────────────── */
+
+    api.bind('preview-ready', function () {
+        buildUI();
+
+        document.addEventListener('mousemove', function (e) {
+            if (state.on) {
+                onMove(e);
+            }
+        }, true);
+        document.addEventListener('mouseleave', onLeave);
+        // Captura: corre antes dos handlers do tema e do Personalizar.
+        ['click', 'mousedown', 'mouseup', 'auxclick', 'submit'].forEach(function (type) {
+            document.addEventListener(type, onClick, true);
+        });
+        document.addEventListener('keydown', onKey, true);
+        window.addEventListener('scroll', sync, true);
+        window.addEventListener('resize', sync);
+
+        api.preview.bind('wnvc-mode', setMode);
+
+        api.preview.bind('wnvc-select-path', function (selector) {
+            var el = find(selector);
+            if (el && isEditable(el)) {
+                el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                select(el);
+            }
+        });
+
+        api.preview.bind('wnvc-apply', function (data) {
+            var res = apply(data || {});
+            res.id = data && data.id;
+            api.preview.send('wnvc-applied', res);
+        });
+
+        // Os contornos acompanham mudanças de layout (imagens a carregar, animações).
+        if (window.ResizeObserver) {
+            new ResizeObserver(sync).observe(document.body);
+        }
+
+        // As edições guardadas (e as do rascunho) já foram aplicadas pelo runtime no servidor.
+        // O painel precisa do caminho da página e do seletor atual de cada edição.
+        var path = '/' + location.pathname.replace(/^\/+/, '').replace(/\/+/g, '/');
+        if (path.length > 1) {
+            path = path.replace(/\/+$/, '');
+        }
+        api.preview.send('wnvc-ready', {
+            path: path,
+            applied: Array.isArray(window.WNVC_APPLIED) ? window.WNVC_APPLIED : []
+        });
+    });
+})(window.wp && window.wp.customize);

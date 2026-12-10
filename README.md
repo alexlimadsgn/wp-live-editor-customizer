@@ -1,0 +1,43 @@
+# Live Editor no Personalizar
+
+Transforma o Personalizar clássico do WordPress (Aparência › Personalizar) num editor visual: seleciona-se um elemento na pré-visualização e edita-se num painel de propriedades à direita. Não altera a interface do wp-admin; só carrega dentro do Personalizar, para utilizadores com `customize` e `edit_theme_options`.
+
+## Como usar
+
+1. Abra Aparência › Personalizar e clique em **Editor visual** no cabeçalho.
+2. Clique num elemento da pré-visualização. Com o editor ativo, os links não navegam; `Esc` limpa a seleção.
+3. Edite no painel à direita. As alterações aparecem na hora e ficam **em rascunho** até carregar em **Publicar** (pode também guardar rascunho ou agendar, como em qualquer opção do Personalizar).
+
+## Painel de propriedades
+
+- **Caminho** do elemento: clique num nível para selecionar o pai.
+- **Conteúdo**: texto (com HTML inline), link e "abrir num novo separador", imagem (URL ou Biblioteca de Média) e texto alternativo, classes e ID.
+- **Style**: layout (display, flex, gap), espaçamento, tamanho, tipografia, cor, fundo, borda, sombra e opacidade. O campo mostra como referência o valor atual calculado.
+  - **Aplicar a uma classe ou ID**: grava no **CSS adicional** do tema, dentro de um bloco gerido (`/* wnvc:start … */ … /* wnvc:end */`). O CSS manual fora do bloco fica intacto. As regras levam `:root` à frente para vencer o CSS do tema.
+  - **Só este elemento**: grava no atributo `style` do elemento, nesta página.
+  - Sem a permissão `edit_css`, só está disponível "Só este elemento".
+- **HTML**: edição direta do elemento (tem de ser um único elemento).
+- **Repor original** retira a edição do elemento e recarrega a pré-visualização.
+
+## Como é guardado
+
+- Cada página tem uma configuração do Personalizar `wnvc_edits[chave]` (opção `wnvc_edits`), com o caminho da página e a lista de edições (`seletor`, `html`). Por ser uma configuração normal, entra no changeset: rascunho, pré-visualização partilhada, agendamento e Publicar.
+- No site, `assets/runtime.js` aplica as edições publicadas da página atual para todos os visitantes. Na pré-visualização, o WordPress já entrega os valores do rascunho, por isso as edições continuam visíveis quando a pré-visualização recarrega.
+- O HTML é limpo no servidor: `wp_kses_post` para quem não tem `unfiltered_html`; para os restantes, scripts e atributos de evento são removidos.
+
+## Arquitetura
+
+- `assets/controls.js` / `controls.css`: janela do Personalizar (botão, painel, formulários, gravação nas configurações).
+- `assets/preview.js` / `preview.css`: dentro do iframe da pré-visualização (contornos, seleção, aplicar alterações ao vivo).
+- `assets/runtime.js`: aplica as edições guardadas no site.
+- Comunicação por `wp.customize.previewer` ↔ `wp.customize.preview` (mensagens `wnvc-*`).
+- Elementos identificados por caminho `body > tag:nth-of-type(n) > …`. Se o tema mudar a estrutura da página, uma edição pode deixar de encontrar o seu elemento; nesse caso é ignorada.
+
+## Histórico
+
+- **0.2.0**: edições gravadas no changeset do Personalizar (rascunho → Publicar) e aplicadas no site; separador Style a escrever no CSS adicional ou no próprio elemento.
+- **0.1.0**: seleção na pré-visualização e painel de propriedades (Conteúdo e HTML), sem gravação.
+
+## Próxima fase
+
+3. Árvore de camadas, edições para todos os singles de um tipo e estilos por breakpoint (computador, tablet, telemóvel).
