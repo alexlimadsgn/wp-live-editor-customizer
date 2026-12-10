@@ -569,3 +569,28 @@ body.wnvc-open #wnvc-layers-fab {
     padding: 0 0 12px;
     border-bottom: 1px solid #f0f0f1;
 }
+
+/* Dispositivo no separador Style */
+#wnvc-panel .wnvc-devices {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 6px;
+    background: #f0f0f1;
+}
+#wnvc-panel .wnvc-dev {
+    flex: 1;
+    padding: 5px 4px;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: #50575e;
+    font-size: 12px;
+    cursor: pointer;
+}
+#wnvc-panel .wnvc-dev.is-active {
+    background: #fff;
+    color: #1d2327;
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .12);
+}

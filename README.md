@@ -35,6 +35,7 @@ Transforma o Personalizar clássico do WordPress (Aparência › Personalizar) n
 
 ## Histórico
 
+- **0.7.0**: estilos por dispositivo no separador Style (Computador, Tablet até 1024 px, Telemóvel até 767 px), ligados aos botões de dispositivo do Personalizar; o bloco gerido do CSS adicional passa a ter `@media` para Tablet e Telemóvel.
 - **0.6.0**: num single, "Aplicar a: Todos os singles de <Tipo>" grava a edição como modelo do tipo (`@single:<tipo>`); só se aplica nos singles onde o elemento original é igual (tag e texto); blocos com o título ou a imagem destacada do post ficam só nesta página; requer `edit_others_posts`.
 - **0.5.0**: separador **Camadas** com a árvore da página (nomes legíveis, classe e excerto de texto), aberto também pelo botão de camadas acima do lápis; passar o rato destaca o elemento na pré-visualização, clicar seleciona-o.
 - **0.4.1**: os ficheiros do editor passam a ser servidos por admin-ajax.php (só para quem tem sessão iniciada), porque caches de servidor como o nginx do cPanel ignoravam o ?ver= e continuavam a servir versões antigas. Desligar com o filtro `wnvc_asset_loader`.
@@ -47,4 +48,4 @@ Transforma o Personalizar clássico do WordPress (Aparência › Personalizar) n
 
 ## Próxima fase
 
-3. Árvore de camadas, edições para todos os singles de um tipo e estilos por breakpoint (computador, tablet, telemóvel).
+A fase 3 (camadas, singles e breakpoints) está concluída. Ideias seguintes: breakpoints personalizáveis, desfazer/refazer no painel e testar num WordPress real com vários temas.

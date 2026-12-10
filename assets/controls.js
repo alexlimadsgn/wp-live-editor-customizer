@@ -772,27 +772,26 @@
     var CSS_END = '/* wnvc:end */';
 
     function resetStyle() {
-        state.scope = '';
+        state.styleTarget = '';
     }
 
     function cssSetting() {
         return CFG.canCss && CFG.cssSetting && api.has(CFG.cssSetting) ? api(CFG.cssSetting) : null;
     }
 
-    /** Lê as regras do bloco gerido dentro do CSS adicional: { seletor: { prop: valor } }. */
-    function readRules() {
-        var s = cssSetting();
-        var css = s ? String(s.get() || '') : '';
-        var a = css.indexOf('/* wnvc:start');
-        var b = css.indexOf(CSS_END);
-        var rules = {};
-        if (a === -1 || b === -1 || b < a) {
-            return rules;
-        }
-        var block = css.slice(css.indexOf('*/', a) + 2, b);
+    /* Breakpoints: Tablet e Telemóvel, como os botões de dispositivo do Personalizar. */
+    var BREAKPOINTS = { tablet: 1024, mobile: 767 };
+    var DEVICES = [['desktop', 'Computador'], ['tablet', 'Tablet'], ['mobile', 'Telemóvel']];
+
+    function currentDevice() {
+        var d = api.previewedDevice ? api.previewedDevice.get() : 'desktop';
+        return BREAKPOINTS[d] ? d : 'desktop';
+    }
+
+    function parseRules(text, rules) {
         var re = /([^{}]+)\{([^}]*)\}/g;
         var m;
-        while ((m = re.exec(block))) {
+        while ((m = re.exec(text))) {
             var sel = m[1].trim().replace(/^:root\s+/, '');
             var decls = rules[sel] = rules[sel] || {};
             m[2].split(';').forEach(function (d) {
@@ -802,7 +801,50 @@
                 }
             });
         }
-        return rules;
+    }
+
+    /**
+     * Lê as regras do bloco gerido dentro do CSS adicional:
+     * { '': { seletor: { prop: valor } }, tablet: {…}, mobile: {…} }.
+     */
+    function readRules() {
+        var s = cssSetting();
+        var css = s ? String(s.get() || '') : '';
+        var a = css.indexOf('/* wnvc:start');
+        var b = css.indexOf(CSS_END);
+        var all = { '': {}, tablet: {}, mobile: {} };
+        if (a === -1 || b === -1 || b < a) {
+            return all;
+        }
+        var block = css.slice(css.indexOf('*/', a) + 2, b);
+        // Primeiro os blocos @media (gerados por writeRules), depois o resto.
+        block = block.replace(/@media \(max-width: (\d+)px\) \{([\s\S]*?)\n\}/g, function (m0, w, inner) {
+            var key = Object.keys(BREAKPOINTS).filter(function (k) {
+                return String(BREAKPOINTS[k]) === w;
+            })[0];
+            if (key) {
+                parseRules(inner, all[key]);
+            }
+            return '';
+        });
+        parseRules(block, all['']);
+        return all;
+    }
+
+    function ruleLines(rules) {
+        var lines = [];
+        Object.keys(rules || {}).forEach(function (sel) {
+            var props = Object.keys(rules[sel]).filter(function (p) {
+                return rules[sel][p] !== '';
+            });
+            if (props.length) {
+                // :root aumenta a especificidade para vencer o CSS do tema.
+                lines.push(':root ' + sel + ' { ' + props.map(function (p) {
+                    return p + ': ' + rules[sel][p] + ';';
+                }).join(' ') + ' }');
+            }
+        });
+        return lines;
     }
 
     /** Reescreve o bloco gerido; o CSS manual fora do bloco fica intacto. */
@@ -812,16 +854,12 @@
             return;
         }
         var css = String(s.get() || '');
-        var lines = [];
-        Object.keys(rules).forEach(function (sel) {
-            var props = Object.keys(rules[sel]).filter(function (p) {
-                return rules[sel][p] !== '';
-            });
-            if (props.length) {
-                // :root aumenta a especificidade para vencer o CSS do tema.
-                lines.push(':root ' + sel + ' { ' + props.map(function (p) {
-                    return p + ': ' + rules[sel][p] + ';';
-                }).join(' ') + ' }');
+        var lines = ruleLines(rules['']);
+        // Ordem: base, Tablet, Telemóvel (o mais estreito vence).
+        ['tablet', 'mobile'].forEach(function (k) {
+            var inner = ruleLines(rules[k]);
+            if (inner.length) {
+                lines.push('@media (max-width: ' + BREAKPOINTS[k] + 'px) {\n' + inner.join('\n') + '\n}');
             }
         });
         var block = lines.length ? CSS_START + '\n' + lines.join('\n') + '\n' + CSS_END : '';
@@ -865,11 +903,14 @@
         }
 
         var targets = styleTargets(el);
-        if (!state.scope || !targets.some(function (t) { return t.value === state.scope; })) {
-            state.scope = targets[0].value;
+        if (!state.styleTarget || !targets.some(function (t) { return t.value === state.styleTarget; })) {
+            state.styleTarget = targets[0].value;
         }
-        var scope = state.scope;
-        var rules = scope === 'inline' ? null : readRules();
+        var scope = state.styleTarget;
+        var device = currentDevice();
+        var media = device === 'desktop' ? '' : device;
+        var all = scope === 'inline' ? null : readRules();
+        var rules = all ? all[media] : null;
         var comp = (state.sel && state.sel.computed) || {};
 
         var wrap = h('div', { 'class': 'wnvc-form wnvc-style' });
@@ -881,18 +922,43 @@
             sel.appendChild(o);
         });
         sel.addEventListener('change', function () {
-            state.scope = sel.value;
+            state.styleTarget = sel.value;
             render();
         });
+
+        // Dispositivo: os mesmos botões do rodapé do Personalizar.
+        var devs = h('div', { 'class': 'wnvc-devices', role: 'group', 'aria-label': 'Dispositivo' });
+        DEVICES.forEach(function (d) {
+            var b = h('button', {
+                type: 'button',
+                'class': 'wnvc-dev' + (d[0] === device ? ' is-active' : ''),
+                'aria-pressed': d[0] === device ? 'true' : 'false',
+                text: d[1]
+            });
+            b.addEventListener('click', function () {
+                if (api.previewedDevice) {
+                    api.previewedDevice.set(d[0]);
+                }
+            });
+            devs.appendChild(b);
+        });
+        wrap.appendChild(field('Dispositivo', devs, media
+            ? 'Estes valores só valem até ' + BREAKPOINTS[media] + ' px de largura e sobrepõem os de Computador.'
+            : 'Valores base, para todos os ecrãs.'));
+
         wrap.appendChild(field('Aplicar a', sel, scope === 'inline'
             ? 'Grava no atributo style deste elemento, nesta página.'
             : 'Grava no CSS adicional do tema: vale para todos os elementos com ' + scope + ' no site.'));
+
+        if (scope === 'inline' && media) {
+            wrap.appendChild(h('p', { 'class': 'wnvc-hint is-warn', text: 'Os estilos só deste elemento valem em todos os dispositivos. Para um estilo só neste dispositivo, escolha uma classe em "Aplicar a".' }));
+        }
 
         function current(prop) {
             if (scope === 'inline') {
                 return el.style.getPropertyValue(prop) || '';
             }
-            return (rules[scope] && rules[scope][prop]) || '';
+            return (rules && rules[scope] && rules[scope][prop]) || '';
         }
 
         function setProp(prop, value, msg) {
@@ -914,7 +980,8 @@
                 update(el.outerHTML);
                 return;
             }
-            rules = readRules();
+            all = readRules();
+            rules = all[media];
             rules[scope] = rules[scope] || {};
             if (value) {
                 rules[scope][prop] = value;
@@ -924,7 +991,7 @@
                     delete rules[scope];
                 }
             }
-            writeRules(rules);
+            writeRules(all);
             setStatus('Estilo alterado', 'edited');
         }
 
@@ -1361,5 +1428,12 @@
     api.bind('ready', function () {
         build();
         bindPreview();
+        if (api.previewedDevice) {
+            api.previewedDevice.bind(function () {
+                if (state.sel && state.tab === 'style') {
+                    render();
+                }
+            });
+        }
     });
 })(window.wp && window.wp.customize);
