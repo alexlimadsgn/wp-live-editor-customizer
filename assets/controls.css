@@ -412,3 +412,40 @@ body.wnvc-open #wnvc-panel {
     height: 120px;
     object-fit: cover;
 }
+
+/* Dados do post */
+#wnvc-panel .wnvc-post {
+    margin: 0 0 14px;
+    padding: 12px;
+    border: 1px solid #c3dafe;
+    border-radius: 6px;
+    background: #f0f6ff;
+}
+#wnvc-panel .wnvc-post-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0 0 10px;
+}
+#wnvc-panel .wnvc-post-head .wnvc-kind {
+    margin: 0;
+    color: var(--wnvc-blue);
+}
+#wnvc-panel .wnvc-post-head a {
+    font-size: 11px;
+}
+#wnvc-panel .wnvc-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+#wnvc-panel .wnvc-row .wnvc-reset {
+    margin: 0;
+}
+#wnvc-panel .wnvc-hint.is-warn {
+    color: #8a5a00;
+}
+#wnvc-panel .wnvc-sep-title {
+    margin-top: 4px;
+}

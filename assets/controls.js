@@ -473,6 +473,121 @@
         return items;
     }
 
+    /* ── Dados do post (título, resumo, imagem destacada) ────────────── */
+
+    var postCache = {};
+
+    function resolvePost(ref) {
+        var key = ref.id ? 'id:' + ref.id : 'href:' + ref.href;
+        if (postCache[key] !== undefined) {
+            return Promise.resolve(postCache[key]);
+        }
+        var body = new URLSearchParams();
+        body.set('action', 'wnvc_resolve_post');
+        body.set('nonce', CFG.nonce || '');
+        if (ref.id) {
+            body.set('id', String(ref.id));
+        } else {
+            body.set('href', ref.href);
+        }
+        return fetch(CFG.ajaxUrl, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+            body: body.toString()
+        }).then(function (r) {
+            return r.json();
+        }).then(function (json) {
+            var post = json && json.success && json.data ? json.data.post : null;
+            postCache[key] = post || null;
+            return postCache[key];
+        }).catch(function () {
+            return null;
+        });
+    }
+
+    /** Configuração wnvc_post[ID]: rascunho no changeset, gravada no post ao Publicar. */
+    function postSetting(post) {
+        var id = 'wnvc_post[' + post.id + ']';
+        if (!api.has(id)) {
+            api.create(id, id, { title: post.title, excerpt: post.excerpt, thumbnail: post.thumbnail }, {
+                transport: 'refresh',
+                previewer: api.previewer
+            });
+        }
+        return api(id);
+    }
+
+    function setPost(post, patch) {
+        var s = postSetting(post);
+        s.set(Object.assign({}, s.get(), patch));
+        setStatus('Post alterado', 'edited');
+    }
+
+    function renderPostSection(form) {
+        var post = state.post;
+        var value = postSetting(post).get();
+        var box = h('section', { 'class': 'wnvc-post' });
+
+        var head = h('div', { 'class': 'wnvc-post-head' }, [
+            h('span', { 'class': 'wnvc-kind', text: 'Post · ' + (post.type || 'Post') }),
+            post.editUrl ? h('a', { href: post.editUrl, target: '_blank', rel: 'noopener', text: 'Abrir no editor' }) : null
+        ]);
+        box.appendChild(head);
+
+        // Os campos gravam ao sair do campo: cada alteração recarrega a pré-visualização.
+        var title = h('input', { type: 'text', 'class': 'wnvc-input' });
+        title.value = value.title || '';
+        title.addEventListener('change', function () {
+            setPost(post, { title: title.value });
+        });
+        box.appendChild(field('Título', title));
+
+        if (post.supports && post.supports.excerpt) {
+            var ex = h('textarea', { 'class': 'wnvc-input', rows: 3 });
+            ex.value = value.excerpt || '';
+            ex.addEventListener('change', function () {
+                setPost(post, { excerpt: ex.value });
+            });
+            box.appendChild(field('Resumo', ex));
+        }
+
+        if (post.supports && post.supports.thumbnail && window.wp && window.wp.media) {
+            var wrap = h('div', { 'class': 'wnvc-field wnvc-img' }, [h('label', { text: 'Imagem destacada' })]);
+            var thumb = h('img', { 'class': 'wnvc-thumb', alt: '', src: post.thumbUrl || '' });
+            thumb.hidden = !value.thumbnail || !post.thumbUrl;
+            wrap.appendChild(thumb);
+            var row = h('div', { 'class': 'wnvc-row' });
+            var pick = h('button', { type: 'button', 'class': 'button', text: value.thumbnail ? 'Trocar imagem' : 'Escolher imagem' });
+            pick.addEventListener('click', function () {
+                var frame = window.wp.media({ title: 'Imagem destacada', library: { type: 'image' }, multiple: false });
+                frame.on('select', function () {
+                    var a = frame.state().get('selection').first().toJSON();
+                    post.thumbUrl = (a.sizes && a.sizes.medium ? a.sizes.medium.url : a.url);
+                    setPost(post, { thumbnail: a.id });
+                });
+                frame.open();
+            });
+            row.appendChild(pick);
+            if (value.thumbnail) {
+                var rm = h('button', { type: 'button', 'class': 'button-link wnvc-reset', text: 'Remover' });
+                rm.addEventListener('click', function () {
+                    post.thumbUrl = '';
+                    setPost(post, { thumbnail: 0 });
+                });
+                row.appendChild(rm);
+            }
+            wrap.appendChild(row);
+            box.appendChild(wrap);
+        }
+
+        box.appendChild(h('p', { 'class': 'wnvc-hint', text: 'Grava no próprio post ao Publicar e vale em todas as páginas onde aparece.' }));
+        if (currentEdit()) {
+            box.appendChild(h('p', { 'class': 'wnvc-hint is-warn', text: 'Este bloco tem alterações só desta página, que se sobrepõem aos dados do post. Use "Repor original" para ver os dados do post.' }));
+        }
+        form.appendChild(box);
+    }
+
     function renderContent() {
         var el = parse(state.draft);
         if (!el) {
@@ -483,6 +598,11 @@
         var form = h('div', { 'class': 'wnvc-form' });
         function commit() {
             update(el.outerHTML);
+        }
+
+        if (state.post) {
+            renderPostSection(form);
+            form.appendChild(h('p', { 'class': 'wnvc-kind wnvc-sep-title', text: 'Nesta página' }));
         }
 
         if (el.tagName === 'IMG') {
@@ -992,8 +1112,19 @@
             state.sel = data;
             state.draft = data ? data.html : '';
             state.pendingEdit = null;
+            state.post = null;
             resetStyle();
             render();
+            if (data && data.post && CFG.ajaxUrl) {
+                resolvePost(data.post).then(function (post) {
+                    if (state.sel === data && post) {
+                        state.post = post;
+                        if (state.tab === 'content') {
+                            render();
+                        }
+                    }
+                });
+            }
         });
 
         api.previewer.bind('wnvc-applied', function (res) {

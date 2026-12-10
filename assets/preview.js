@@ -187,6 +187,49 @@
         return out;
     }
 
+    /**
+     * Post por trás do elemento: classe post-ID (post_class()) num antepassado,
+     * ou o link do card (o próprio, um antepassado, ou o único link do bloco).
+     */
+    function postRef(el) {
+        for (var n = el; n && n !== document.body; n = n.parentElement) {
+            var m = /(?:^|\s)post-(\d+)(?:\s|$)/.exec(typeof n.className === 'string' ? n.className : '');
+            if (m) {
+                return { id: parseInt(m[1], 10) };
+            }
+        }
+        var a = el.closest('a[href]');
+        if (!a) {
+            var inner = el.querySelectorAll('a[href]');
+            if (inner.length) {
+                a = inner[0];
+            }
+        }
+        if (!a) {
+            // Card cujo link está num irmão: sobe até encontrar um bloco com um único link.
+            for (var p = el.parentElement, i = 0; p && p !== document.body && i < 4; p = p.parentElement, i++) {
+                var links = p.querySelectorAll('a[href]');
+                if (links.length === 1) {
+                    a = links[0];
+                    break;
+                }
+                if (links.length > 1) {
+                    break;
+                }
+            }
+        }
+        if (a && a.host === location.host && !/^#/.test(a.getAttribute('href') || '')) {
+            // O Personalizar acrescenta parâmetros próprios aos links da pré-visualização.
+            var u = new URL(a.href);
+            ['customize_changeset_uuid', 'customize_theme', 'customize_messenger_channel', 'customize_autosaved'].forEach(function (k) {
+                u.searchParams.delete(k);
+            });
+            u.hash = '';
+            return { href: u.toString() };
+        }
+        return null;
+    }
+
     function select(el) {
         state.selected = el;
         sync();
@@ -196,7 +239,8 @@
             html: el.outerHTML,
             crumb: crumb(el),
             computed: computed(el),
-            backgrounds: backgrounds(el)
+            backgrounds: backgrounds(el),
+            post: postRef(el)
         } : null);
     }
 

@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Live Editor no Personalizar
  * Description:       Transforma o Personalizar clássico num editor visual: selecione elementos na pré-visualização e edite-os num painel de propriedades à direita. As alterações ficam em rascunho até Publicar.
- * Version:           0.3.0
+ * Version:           0.4.0
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            Divulgue Web
@@ -14,7 +14,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('WNVC_VERSION', '0.3.0');
+define('WNVC_VERSION', '0.4.0');
 define('WNVC_URL', plugin_dir_url(__FILE__));
 define('WNVC_DIR', plugin_dir_path(__FILE__));
 
@@ -31,6 +31,8 @@ final class WNVC_Plugin {
     public static function init(): void {
         add_action('customize_register', [__CLASS__, 'register_settings']);
         add_filter('customize_dynamic_setting_args', [__CLASS__, 'dynamic_setting_args'], 10, 2);
+        add_filter('customize_dynamic_setting_class', [__CLASS__, 'dynamic_setting_class'], 10, 3);
+        add_action('wp_ajax_wnvc_resolve_post', [__CLASS__, 'ajax_resolve_post']);
 
         add_action('customize_controls_enqueue_scripts', [__CLASS__, 'enqueue_controls']);
         add_action('customize_preview_init', [__CLASS__, 'enqueue_preview']);
@@ -80,7 +82,65 @@ final class WNVC_Plugin {
         if (preg_match(self::SETTING_RE, $id)) {
             return self::setting_args();
         }
+        // Dados de um post (título, resumo, imagem destacada): wnvc_post[ID].
+        if (preg_match('/^wnvc_post\[\d+\]$/', $id)) {
+            return ['type' => 'wnvc_post', 'transport' => 'refresh', 'capability' => 'edit_posts'];
+        }
         return $args;
+    }
+
+    public static function dynamic_setting_class($class, string $id, $args) {
+        if (preg_match('/^wnvc_post\[\d+\]$/', $id)) {
+            require_once WNVC_DIR . 'includes/class-wnvc-post-setting.php';
+            return 'WNVC_Post_Setting';
+        }
+        return $class;
+    }
+
+    /* ---------------------------------------------------------------------
+     * Identificar o post por trás de um card (classe post-ID ou link)
+     * ------------------------------------------------------------------ */
+
+    public static function ajax_resolve_post(): void {
+        check_ajax_referer('wnvc', 'nonce');
+        if (!self::can_use()) {
+            wp_send_json_error(['message' => 'Sem permissão.'], 403);
+        }
+
+        $id = isset($_POST['id']) ? absint($_POST['id']) : 0;
+        if (!$id && !empty($_POST['href'])) {
+            $href = esc_url_raw(wp_unslash((string) $_POST['href']));
+            $home = wp_parse_url(home_url('/'), PHP_URL_HOST);
+            $host = wp_parse_url($href, PHP_URL_HOST);
+            // Só links deste site.
+            if ($home && $host && strcasecmp($home, $host) === 0) {
+                $id = (int) url_to_postid($href);
+            }
+        }
+
+        $post = $id ? get_post($id) : null;
+        if (!$post || $post->post_status === 'trash' || !current_user_can('edit_post', $post->ID)) {
+            wp_send_json_success(['post' => null]);
+        }
+
+        require_once WNVC_DIR . 'includes/class-wnvc-post-setting.php';
+        $data  = WNVC_Post_Setting::current_data($post->ID);
+        $type  = get_post_type_object($post->post_type);
+        $thumb = $data['thumbnail'] ? wp_get_attachment_image_url($data['thumbnail'], 'medium') : '';
+
+        wp_send_json_success(['post' => [
+            'id'        => (int) $post->ID,
+            'type'      => $type ? (string) $type->labels->singular_name : $post->post_type,
+            'title'     => $data['title'],
+            'excerpt'   => $data['excerpt'],
+            'thumbnail' => $data['thumbnail'],
+            'thumbUrl'  => $thumb ?: '',
+            'supports'  => [
+                'excerpt'   => post_type_supports($post->post_type, 'excerpt'),
+                'thumbnail' => post_type_supports($post->post_type, 'thumbnail') && current_theme_supports('post-thumbnails'),
+            ],
+            'editUrl'   => (string) get_edit_post_link($post->ID, 'raw'),
+        ]]);
     }
 
     public static function normalize_path(string $path): string {
@@ -188,6 +248,8 @@ final class WNVC_Plugin {
         wp_localize_script('wnvc-controls', 'WNVC', [
             'canCss'     => current_user_can('edit_css'),
             'cssSetting' => 'custom_css[' . get_stylesheet() . ']',
+            'ajaxUrl'    => admin_url('admin-ajax.php'),
+            'nonce'      => wp_create_nonce('wnvc'),
         ]);
     }
 
