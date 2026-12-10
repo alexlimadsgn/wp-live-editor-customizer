@@ -78,18 +78,18 @@
     /* ── Interface ──────────────────────────────────────────────────── */
 
     function build() {
+        // Lápis flutuante no canto inferior direito da pré-visualização.
         ui.toggle = h('button', {
             type: 'button',
-            id: 'wnvc-toggle',
-            'class': 'button',
+            id: 'wnvc-fab',
             'aria-pressed': 'false',
-            title: 'Selecionar e editar elementos na pré-visualização'
-        }, [h('span', { 'class': 'dashicons dashicons-edit', 'aria-hidden': 'true' }), ' Editor visual']);
-
-        var actions = document.getElementById('customize-header-actions');
-        if (actions) {
-            actions.appendChild(ui.toggle);
-        }
+            'aria-label': 'Editor visual',
+            title: 'Editor visual: selecionar e editar elementos'
+        });
+        ui.toggle.innerHTML =
+            '<svg class="wnvc-fab-pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>' +
+            '<svg class="wnvc-fab-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+        document.body.appendChild(ui.toggle);
 
         ui.tabs = ['content', 'style', 'html'].map(function (name) {
             return h('button', {
@@ -147,12 +147,24 @@
         state.on = !!on;
         ui.toggle.classList.toggle('is-active', state.on);
         ui.toggle.setAttribute('aria-pressed', state.on ? 'true' : 'false');
+        ui.toggle.setAttribute('aria-label', state.on ? 'Sair do editor visual' : 'Editor visual');
         document.body.classList.toggle('wnvc-open', state.on);
         api.previewer.send('wnvc-mode', state.on);
         if (!state.on) {
             state.sel = null;
         }
         render();
+
+        if (state.on) {
+            // Confirma que a pré-visualização tem o editor carregado.
+            state.alive = false;
+            api.previewer.send('wnvc-ping');
+            window.setTimeout(function () {
+                if (state.on && !state.alive) {
+                    setStatus('A pré-visualização não respondeu. Recarregue a página do Personalizar.', 'error');
+                }
+            }, 3000);
+        }
     }
 
     function setStatus(text, kind) {
@@ -751,6 +763,12 @@
     function bindPreview() {
         api.previewer.bind('wnvc-ready', function (info) {
             info = info || {};
+            state.alive = true;
+            // Resposta a um ping com a mesma página: não perde a seleção atual.
+            if (info.ping && state.path && info.path === state.path) {
+                api.previewer.send('wnvc-mode', state.on);
+                return;
+            }
             var prev = state.sel ? state.sel.selector : state.reselect;
             state.reselect = '';
 

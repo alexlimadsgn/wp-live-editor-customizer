@@ -8,7 +8,9 @@
 (function (api) {
     'use strict';
 
-    if (!api || !api.preview) {
+    // api.preview só existe depois do arranque do Personalizar (DOM pronto):
+    // aqui basta haver wp.customize.
+    if (!api) {
         return;
     }
 
@@ -232,7 +234,24 @@
 
     /* ── Arranque ───────────────────────────────────────────────────── */
 
-    api.bind('preview-ready', function () {
+    var started = false;
+
+    function readyInfo() {
+        var path = '/' + location.pathname.replace(/^\/+/, '').replace(/\/+/g, '/');
+        if (path.length > 1) {
+            path = path.replace(/\/+$/, '');
+        }
+        return {
+            path: path,
+            applied: Array.isArray(window.WNVC_APPLIED) ? window.WNVC_APPLIED : []
+        };
+    }
+
+    function start() {
+        if (started || !api.preview) {
+            return;
+        }
+        started = true;
         buildUI();
 
         document.addEventListener('mousemove', function (e) {
@@ -250,6 +269,13 @@
         window.addEventListener('resize', sync);
 
         api.preview.bind('wnvc-mode', setMode);
+
+        // O painel pergunta se a pré-visualização está pronta (ex.: abriu antes de ela arrancar).
+        api.preview.bind('wnvc-ping', function () {
+            var info = readyInfo();
+            info.ping = true;
+            api.preview.send('wnvc-ready', info);
+        });
 
         api.preview.bind('wnvc-select-path', function (selector) {
             var el = find(selector);
@@ -272,13 +298,18 @@
 
         // As edições guardadas (e as do rascunho) já foram aplicadas pelo runtime no servidor.
         // O painel precisa do caminho da página e do seletor atual de cada edição.
-        var path = '/' + location.pathname.replace(/^\/+/, '').replace(/\/+/g, '/');
-        if (path.length > 1) {
-            path = path.replace(/\/+$/, '');
-        }
-        api.preview.send('wnvc-ready', {
-            path: path,
-            applied: Array.isArray(window.WNVC_APPLIED) ? window.WNVC_APPLIED : []
+        api.preview.send('wnvc-ready', readyInfo());
+    }
+
+    // O Personalizar dispara 'preview-ready' uma única vez. Se este script correr depois
+    // (scripts adiados por plugins de cache/otimização), arranca logo.
+    if (api.preview) {
+        start();
+    } else {
+        api.bind('preview-ready', start);
+        document.addEventListener('DOMContentLoaded', function () {
+            window.setTimeout(start, 0);
         });
-    });
+        window.addEventListener('load', start);
+    }
 })(window.wp && window.wp.customize);

@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Live Editor no Personalizar
  * Description:       Transforma o Personalizar clássico num editor visual: selecione elementos na pré-visualização e edite-os num painel de propriedades à direita. As alterações ficam em rascunho até Publicar.
- * Version:           0.2.0
+ * Version:           0.2.1
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            Divulgue Web
@@ -14,7 +14,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('WNVC_VERSION', '0.2.0');
+define('WNVC_VERSION', '0.2.1');
 define('WNVC_URL', plugin_dir_url(__FILE__));
 
 final class WNVC_Plugin {

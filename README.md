@@ -4,7 +4,7 @@ Transforma o Personalizar clássico do WordPress (Aparência › Personalizar) n
 
 ## Como usar
 
-1. Abra Aparência › Personalizar e clique em **Editor visual** no cabeçalho.
+1. Abra Aparência › Personalizar e clique no **lápis** no canto inferior direito da pré-visualização.
 2. Clique num elemento da pré-visualização. Com o editor ativo, os links não navegam; `Esc` limpa a seleção.
 3. Edite no painel à direita. As alterações aparecem na hora e ficam **em rascunho** até carregar em **Publicar** (pode também guardar rascunho ou agendar, como em qualquer opção do Personalizar).
 
@@ -35,6 +35,7 @@ Transforma o Personalizar clássico do WordPress (Aparência › Personalizar) n
 
 ## Histórico
 
+- **0.2.1**: corrige a seleção de elementos no WordPress real (o script da pré-visualização terminava antes de o Personalizar arrancar); arranque também com scripts adiados por plugins de cache; botão passa a lápis flutuante à direita; aviso quando a pré-visualização não responde.
 - **0.2.0**: edições gravadas no changeset do Personalizar (rascunho → Publicar) e aplicadas no site; separador Style a escrever no CSS adicional ou no próprio elemento.
 - **0.1.0**: seleção na pré-visualização e painel de propriedades (Conteúdo e HTML), sem gravação.
 
