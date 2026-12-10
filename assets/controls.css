@@ -47,7 +47,12 @@
 }
 #wnvc-fab.is-active {
     background: var(--wnvc-blue);
+}
+body.wnvc-open #wnvc-fab {
     right: calc(var(--wnvc-w) + 24px);
+}
+#wnvc-fab.is-error {
+    background: #b32d2e;
 }
 #wnvc-fab.is-active .wnvc-fab-pencil {
     opacity: 0;

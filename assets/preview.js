@@ -269,6 +269,10 @@
         window.addEventListener('resize', sync);
 
         api.preview.bind('wnvc-mode', setMode);
+        api.preview.bind('wnvc-clear', function () {
+            state.selected = null;
+            sync();
+        });
 
         // O painel pergunta se a pré-visualização está pronta (ex.: abriu antes de ela arrancar).
         api.preview.bind('wnvc-ping', function () {

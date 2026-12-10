@@ -129,8 +129,11 @@
         ui.toggle.addEventListener('click', function () {
             setMode(!state.on);
         });
+        // Fechar o painel limpa a seleção; o modo de edição continua ligado.
         ui.close.addEventListener('click', function () {
-            setMode(false);
+            api.previewer.send('wnvc-clear');
+            state.sel = null;
+            render();
         });
         ui.tabs.forEach(function (tab) {
             tab.addEventListener('click', function () {
@@ -148,7 +151,7 @@
         ui.toggle.classList.toggle('is-active', state.on);
         ui.toggle.setAttribute('aria-pressed', state.on ? 'true' : 'false');
         ui.toggle.setAttribute('aria-label', state.on ? 'Sair do editor visual' : 'Editor visual');
-        document.body.classList.toggle('wnvc-open', state.on);
+        document.body.classList.toggle('wnvc-editing', state.on);
         api.previewer.send('wnvc-mode', state.on);
         if (!state.on) {
             state.sel = null;
@@ -161,7 +164,10 @@
             api.previewer.send('wnvc-ping');
             window.setTimeout(function () {
                 if (state.on && !state.alive) {
-                    setStatus('A pré-visualização não respondeu. Recarregue a página do Personalizar.', 'error');
+                    // O painel está fechado sem seleção: o aviso vai para o próprio lápis.
+                    ui.toggle.classList.add('is-error');
+                    ui.toggle.title = 'A pré-visualização não respondeu. Recarregue a página do Personalizar.';
+                    window.alert(ui.toggle.title);
                 }
             }, 3000);
         }
@@ -185,6 +191,8 @@
     }
 
     function render() {
+        // O painel só aparece com um elemento selecionado: assim não tapa a página antes da escolha.
+        document.body.classList.toggle('wnvc-open', state.on && !!state.sel);
         ui.tabs.forEach(function (tab) {
             var on = tab.getAttribute('data-tab') === state.tab;
             tab.classList.toggle('is-active', on);
@@ -764,6 +772,8 @@
         api.previewer.bind('wnvc-ready', function (info) {
             info = info || {};
             state.alive = true;
+            ui.toggle.classList.remove('is-error');
+            ui.toggle.title = 'Editor visual: selecionar e editar elementos';
             // Resposta a um ping com a mesma página: não perde a seleção atual.
             if (info.ping && state.path && info.path === state.path) {
                 api.previewer.send('wnvc-mode', state.on);
